@@ -98,3 +98,12 @@ AddEventHandler('um-idcard:server:sendData', sendData)
 for k,_ in pairs(sharedConfig.licenses) do
     CreateRegisterItem(k)
 end
+
+function CreateRegisterItem(name, cb)
+    if GetResourceState('ox_inventory') == 'started' and exports.ox_inventory and exports.ox_inventory.RegisterUsableItem then
+        return exports.ox_inventory:RegisterUsableItem(name, cb)
+    end
+    if GetResourceState('qbx_core') == 'started' and exports.qbx_core and exports.qbx_core.CreateUseableItem then
+        return exports.qbx_core:CreateUseableItem(name, cb)
+    end
+end
