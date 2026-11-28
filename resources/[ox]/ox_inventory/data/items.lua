@@ -1,4 +1,11 @@
 return {
+	['gatecrack'] = {
+		label = 'Gatecrack',
+		weight = 150,
+		stack = true,
+		close = true,
+		description = 'A device for cracking security gates.'
+	},
 	['electronickit'] = {
 		label = 'Electronic Kit',
 		weight = 150,
