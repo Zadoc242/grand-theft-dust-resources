@@ -4,7 +4,7 @@ return {
     },
 
     menu = { -- Don't touch
-        isOutMapChecked = false, -- isOutMapChecked
+        isOutMapChecked = true, -- isOutMapChecked
         isOutCompassChecked = false, -- isOutMapChecked
         isCompassFollowChecked = true, -- isCompassFollowChecked
         isMapNotifChecked = true, -- isMapNotifChecked
