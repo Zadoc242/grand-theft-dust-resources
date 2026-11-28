@@ -30,6 +30,7 @@ local invBusy = true
 
 ---@type boolean?
 local invOpen = false
+local plyState = LocalPlayer.state
 local IsPedCuffed = IsPedCuffed
 local playerPed = cache.ped
 
@@ -38,18 +39,18 @@ lib.onCache('ped', function(ped)
 	Utils.WeaponWheel()
 end)
 
-client.player:set('invBusy', true)
-client.player:set('invHotkeys', false)
-client.player:set('canUseWeapons', false)
+plyState:set('invBusy', true, true)
+plyState:set('invHotkeys', false, false)
+plyState:set('canUseWeapons', false, false)
 
 local function canOpenInventory()
     if not PlayerData.loaded then
         return shared.info('cannot open inventory', '(player inventory has not loaded)')
     end
 
-    if IsPauseMenuActive() or invOpen == nil then return end
+    if IsPauseMenuActive() then return end
 
-    if invBusy or (currentWeapon?.timer or 0) > 0 then
+    if invBusy or invOpen == nil or (currentWeapon?.timer or 0) > 0 then
         return shared.info('cannot open inventory', '(is busy)')
     end
 
@@ -76,17 +77,6 @@ local function canOpenTarget(ped)
 	or IsEntityPlayingAnim(ped, 'random@mugging3', 'handsup_standing_base', 3)
 end
 
----@class OpenInventory
----@field id string | integer
----@field label string
----@field type string
----@field slots integer
----@field weight integer
----@field maxWeight integer
----@field coords? vector3
----@field distance? integer
----@field instance? string | number
----@field [string] unknown
 local defaultInventory = {
 	type = 'newdrop',
 	slots = shared.dropslots,
@@ -98,7 +88,7 @@ local defaultInventory = {
 local currentInventory = defaultInventory
 
 local function closeTrunk()
-	if currentInventory.type == 'trunk' then
+	if currentInventory?.type == 'trunk' then
 		local coords = GetEntityCoords(playerPed, true)
 		---@todo animation for vans?
 		Utils.PlayAnimAdvanced(0, 'anim@heists@fleeca_bank@scope_out@return_case', 'trevor_action', coords.x, coords.y, coords.z, 0.0, 0.0, GetEntityHeading(playerPed), 2.0, 2.0, 1000, 49, 0.25)
@@ -127,8 +117,6 @@ local Inventory = require 'modules.inventory.client'
 ---@param data any?
 ---@return boolean?
 function client.openInventory(inv, data)
-	if invOpen == nil then return end
-
 	if invOpen then
 		if not inv and currentInventory.type == 'newdrop' then
 			return client.closeInventory()
@@ -144,7 +132,7 @@ function client.openInventory(inv, data)
 			end
 
 			if inv ~= 'drop' and inv ~= 'container' then
-				if (data?.id or data) == currentInventory.id then
+				if (data?.id or data) == currentInventory?.id then
 					-- Triggering exports.ox_inventory:openInventory('stash', 'mystash') twice in rapid succession is weird behaviour
 					return warn(("script tried to open inventory, but it is already open\n%s"):format(Citizen.InvokeNative(`FORMAT_STACK_TRACE` & 0xFFFFFFFF, nil, 0, Citizen.ResultAsString())))
 				else
@@ -274,7 +262,7 @@ function client.openInventory(inv, data)
         end
     end
 
-	client.player:set('invOpen', true)
+    plyState.invOpen = true
 
     SetInterval(client.interval, 100)
     SetNuiFocus(true, true)
@@ -295,7 +283,7 @@ function client.openInventory(inv, data)
         }
     })
 
-    if inv and not currentInventory.coords and inv ~= 'container' and inv ~= 'glovebox' then
+    if not currentInventory.coords and not inv == 'container' then
         currentInventory.coords = GetEntityCoords(playerPed)
     end
 
@@ -314,7 +302,7 @@ function client.openInventory(inv, data)
                 currentInventory.door = vehicleClass == 12 and { 2, 3 } or Vehicles.Storage[vehicleHash] and 4 or 5
             end
 
-            while currentInventory.entity == entity and invOpen and DoesEntityExist(entity) and Inventory.CanAccessTrunk(entity) do
+            while currentInventory?.entity == entity and invOpen and DoesEntityExist(entity) and Inventory.CanAccessTrunk(entity) do
                 Wait(100)
             end
 
@@ -331,7 +319,7 @@ exports('openInventory', client.openInventory)
 RegisterNetEvent('ox_inventory:forceOpenInventory', function(left, right)
 	if source == '' then return end
 
-	client.player:set('invOpen', true)
+	plyState.invOpen = true
 
 	SetInterval(client.interval, 100)
 	SetNuiFocus(true, true)
@@ -525,7 +513,7 @@ local function useSlot(slot, noAnim)
 		if data.effect then
 			data:effect({name = item.name, slot = item.slot, metadata = item.metadata})
 		elseif data.weapon then
-			if EnableWeaponWheel or not client.player:get('canUseWeapons') then return end
+			if EnableWeaponWheel or not plyState.canUseWeapons then return end
 
 			if IsCinematicCamRendering() then SetCinematicModeActive(false) end
 
@@ -781,8 +769,7 @@ local function registerCommands()
 				return client.closeInventory()
 			end
 
-			local canOpenGlovebox = (not client.gloveboxseatrestriction and cache.vehicle) or (cache.vehicle and (cache.seat == -1 or cache.seat == 0))
-			if canOpenGlovebox then
+			if cache.vehicle then
 				return openGlovebox(cache.vehicle)
 			end
 
@@ -821,8 +808,7 @@ local function registerCommands()
 				return client.openInventory('stash', StashTarget)
 			end
 
-			local canOpenGlovebox = (not client.gloveboxseatrestriction and cache.vehicle) or (cache.vehicle and (cache.seat == -1 or cache.seat == 0))
-			if canOpenGlovebox then
+			if cache.vehicle then
 				return openGlovebox(cache.vehicle)
 			end
 
@@ -890,7 +876,9 @@ local function registerCommands()
 	registerCommands = nil
 end
 
-function client.closeInventory()
+function client.closeInventory(server)
+	-- because somehow people are triggering this when the inventory isn't loaded
+	-- and they're incapable of debugging, and I can't repro on a fresh install
 	if not client.interval then return end
 
 	if invOpen then
@@ -905,10 +893,12 @@ function client.closeInventory()
 
 		if invOpen ~= nil then return end
 
-		TriggerServerEvent('ox_inventory:closeInventory')
+		if not server and currentInventory then
+			TriggerServerEvent('ox_inventory:closeInventory')
+		end
 
-		currentInventory = defaultInventory
-		client.player:set('invOpen', false)
+		currentInventory = nil
+		plyState.invOpen = false
 		defaultInventory.coords = nil
 	end
 end
@@ -1177,12 +1167,6 @@ local function setStateBagHandler(stateId)
 	setStateBagHandler = nil
 end
 
-RegisterNetEvent('txcl:heal', function()
-    if source == '' then return end
-
-    PlayerData.dead = false
-end)
-
 lib.onCache('seat', function(seat)
 	if seat then
 		local hasWeapon = GetCurrentPedVehicleWeapon(cache.ped)
@@ -1369,8 +1353,8 @@ RegisterNetEvent('ox_inventory:setPlayerInventory', function(currentDrops, inven
 	client.interval = SetInterval(function()
         local canSteal = canOpenTarget(playerPed)
 
-        if canSteal ~= client.player:get('canSteal') then
-            client.player:setr('canSteal', canSteal)
+        if canSteal ~= plyState.canSteal then
+            plyState:set('canSteal', canSteal, true)
         end
 
 		if invOpen == false then
@@ -1386,11 +1370,11 @@ RegisterNetEvent('ox_inventory:setPlayerInventory', function(currentDrops, inven
 			else
 				playerCoords = GetEntityCoords(playerPed)
 
-				if not currentInventory.ignoreSecurityChecks then
+				if currentInventory and not currentInventory.ignoreSecurityChecks then
                     local maxDistance = (currentInventory.distance or currentInventory.type == 'stash' and 4.8 or 1.8) + 0.2
 
 					if currentInventory.type == 'otherplayer' then
-						local id = GetPlayerFromServerId(currentInventory.id --[[@as number]])
+						local id = GetPlayerFromServerId(currentInventory.id)
 						local ped = GetPlayerPed(id)
 						local pedCoords = GetEntityCoords(ped)
 
@@ -1467,7 +1451,7 @@ RegisterNetEvent('ox_inventory:setPlayerInventory', function(currentDrops, inven
 				EnableControlAction(0, EnableKeys[i], true)
 			end
 
-			if currentInventory.type == 'drop' or currentInventory.type == 'newdrop' then
+			if currentInventory.type == 'newdrop' then
 				EnableControlAction(0, 30, true)
 				EnableControlAction(0, 31, true)
 			end
@@ -1563,7 +1547,7 @@ RegisterNetEvent('ox_inventory:setPlayerInventory', function(currentDrops, inven
 							while IsPedPlantingBomb(playerPed) do Wait(0) end
 
 							TriggerServerEvent('ox_inventory:updateWeapon', 'throw', nil, weapon.slot)
-							client.player:setr('invBusy', false)
+							plyState:set('invBusy', false, true)
 
 							currentWeapon = nil
 
@@ -1579,10 +1563,10 @@ RegisterNetEvent('ox_inventory:setPlayerInventory', function(currentDrops, inven
 		end
 	end)
 
-	client.player:setr('invBusy', false)
-	client.player:set('invOpen', false)
-	client.player:set('invHotkeys', true)
-	client.player:set('canUseWeapons', true)
+	plyState:set('invBusy', false, true)
+	plyState:set('invOpen', false, false)
+	plyState:set('invHotkeys', true, false)
+	plyState:set('canUseWeapons', true, false)
 	collectgarbage('collect')
 end)
 
@@ -1595,7 +1579,8 @@ end)
 RegisterNetEvent('ox_inventory:viewInventory', function(left, right)
 	if source == '' then return end
 
-	client.player:set('invOpen', true)
+	plyState.invOpen = true
+
 	SetInterval(client.interval, 100)
 	SetNuiFocus(true, true)
 	SetNuiFocusKeepInput(true)
@@ -1664,9 +1649,7 @@ RegisterNUICallback('removeAmmo', function(slot, cb)
 	cb(1)
 	local slotData = PlayerData.inventory[slot]
 
-	if usingItem or not slotData or not slotData.metadata.ammo or slotData.metadata.ammo == 0 then
-		return
-	end
+	if not slotData or not slotData.metadata.ammo or slotData.metadata.ammo == 0 then return end
 
 	local success = lib.callback.await('ox_inventory:removeAmmoFromWeapon', false, slot)
 
@@ -1704,7 +1687,7 @@ local function isGiveTargetValid(ped, coords)
         return true
     end
 
-    local entity = Utils.Raycast(1|4|8|16, coords + vec3(0, 0, 0.5), 0.2)
+    local entity = Utils.Raycast(1|2|4|8|16, coords + vec3(0, 0, 0.5), 0.2)
 
     return entity == ped and IsEntityVisible(ped)
 end
@@ -1715,9 +1698,7 @@ RegisterNUICallback('giveItem', function(data, cb)
     if usingItem then return end
 
 	if client.giveplayerlist then
-		local coords = cache.vehicle and GetWorldPositionOfEntityBone(playerPed, 0) or GetEntityCoords(playerPed)
-
-		local nearbyPlayers = lib.getNearbyPlayers(coords, 3.0)
+		local nearbyPlayers = lib.getNearbyPlayers(GetEntityCoords(playerPed), 3.0)
         local nearbyCount = #nearbyPlayers
 
 		if nearbyCount == 0 then return end
@@ -1736,10 +1717,10 @@ RegisterNUICallback('giveItem', function(data, cb)
 			local option = nearbyPlayers[i]
 
             if isGiveTargetValid(option.ped, option.coords) then
+				local playerName = GetPlayerName(option.id)
 				option.id = GetPlayerServerId(option.id)
-				local playerName = Utils.getPlayerName(option.id)
                 ---@diagnostic disable-next-line: inject-field
-				option.label = playerName
+				option.label = ('[%s] %s'):format(option.id, playerName)
 				n += 1
 				giveList[n] = option
 			end
@@ -1924,7 +1905,7 @@ RegisterNUICallback('craftItem', function(data, cb)
 		end
 	end
 
-	if currentInventory.type ~= 'crafting' then
+	if not currentInventory or currentInventory.type ~= 'crafting' then
 		client.openInventory('crafting', { id = id, index = index })
 	end
 end)
