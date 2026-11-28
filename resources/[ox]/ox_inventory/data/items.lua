@@ -1,4 +1,11 @@
 return {
+	['electronickit'] = {
+		label = 'Electronic Kit',
+		weight = 150,
+		stack = true,
+		close = true,
+		description = 'A small electronic kit for bypassing security systems.'
+	},
 	['testburger'] = {
 		label = 'Test Burger',
 		weight = 220,
