@@ -236,4 +236,29 @@ return {
 		label = 'Scrap Metal',
 		weight = 80,
 	},
+
+	['stickynote'] = {
+		label = 'Sticky Note',
+		weight = 10,
+		stack = false,
+		close = true,
+	},
+
+	['markedbills'] = {
+		label = 'Marked Bills',
+		weight = 0,
+		stack = false,
+	},
+
+	['rolex'] = {
+		label = 'Rolex Watch',
+		weight = 150,
+		stack = true,
+	},
+
+	['goldbar'] = {
+		label = 'Gold Bar',
+		weight = 1000,
+		stack = true,
+	},
 }
