@@ -14,6 +14,7 @@ shared_scripts {
 
 server_scripts {
     'server/main.lua',
+    'server/housegoto.lua',
 }
 
 client_scripts {
