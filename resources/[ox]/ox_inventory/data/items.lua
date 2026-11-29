@@ -152,6 +152,16 @@ return {
 		weight = 160,
 	},
 
+	['advancedlockpick'] = {
+    label = 'Advanced Lockpick',
+    weight = 150,
+	},
+
+	['screwdriverset'] = {
+    label = 'Screwdriver Set',
+    weight = 150,
+	},
+
 	['phone'] = {
 		label = 'Phone',
 		weight = 190,
